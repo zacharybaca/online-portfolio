@@ -16,27 +16,28 @@ import EditProject from './pages/EditProject';
 import BlogFeed from './components/BlogFeed';
 
 function App() {
-  // State to track if the splash screen is visible
-  const [showSplash, setShowSplash] = useState(true);
+  // Play splash screen once per browser session so repeat views and deep links load immediately
+  const [showSplash, setShowSplash] = useState(
+    () => !sessionStorage.getItem('hasSeenPortfolioSplash')
+  );
+
+  const handleSplashComplete = () => {
+    sessionStorage.setItem('hasSeenPortfolioSplash', 'true');
+    setShowSplash(false);
+  };
 
   return (
     <>
-      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
 
       <div style={{ display: showSplash ? 'none' : 'block' }}>
         <Layout>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/about" element={<About />} />
-
-            {/* CLEANED UP: No longer passing props */}
             <Route path="/blogs" element={<BlogFeed />} />
-
             <Route path="/project/:id" element={<ProjectDetail />} />
-
-            {/* CLEANED UP: No longer passing props */}
             <Route path="/admin" element={<Admin />} />
-
             <Route path="/edit/:id" element={<EditProject />} />
           </Routes>
         </Layout>

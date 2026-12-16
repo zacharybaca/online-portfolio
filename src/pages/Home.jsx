@@ -1,36 +1,35 @@
+// src/pages/Home.jsx
 import React, { useEffect, useState } from 'react';
 import Carousel from 'react-bootstrap/Carousel';
 import { Link } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import ProjectCard from '../components/ProjectCard';
 import useTypewriter from '../hooks/useTypewriter';
+import featuredFallback from '../data/featuredFallback.json';
 
 const TYPEWRITER_PHRASES = [
-  'MERN Stack Engineer.',
-  'Full-Stack Developer.',
-  'Legacy Systems Modernizer.',
-  'Problem Solver.',
+  'Full-Stack MERN Engineer.',
+  'Multi-Tenant Web App Builder.',
+  'Operational Tooling Developer.',
+  'Real-Time Dashboard Architect.',
 ];
-
-// Skeleton placeholder card shown while projects load
-const SkeletonCard = () => (
-  <div className="skeleton-card" aria-hidden="true">
-    <div className="skeleton-img" />
-    <div className="skeleton-body">
-      <div className="skeleton-line skeleton-title" />
-      <div className="skeleton-line skeleton-short" />
-      <div className="skeleton-line skeleton-short" />
-    </div>
-  </div>
-);
 
 const Home = () => {
   const { isDarkMode } = useTheme();
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [projects, setProjects] = useState(featuredFallback);
   const [activeFilter, setActiveFilter] = useState('All');
+  const [showArchive, setShowArchive] = useState(false);
+
+  const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
+
+  const resolveImageUrl = (path) => {
+    if (!path) return 'https://via.placeholder.com/800x400';
+    if (path.startsWith('http')) return path;
+    return `${apiUrl}/${path.replace(/^\//, '')}`;
+  };
 
   const typewriterText = useTypewriter(TYPEWRITER_PHRASES);
+
   const darkOptions = [
     {
       name: 'Default (Tech Network)',
@@ -56,10 +55,7 @@ const Home = () => {
   ];
 
   const lightOptions = [
-    {
-      name: 'Dandelion Seeds',
-      value: '/images/dandelion.jpg',
-    },
+    { name: 'Dandelion Seeds', value: '/images/dandelion.jpg' },
     { name: 'Green Field', value: '/images/field.jpg' },
     { name: 'Mario World', value: '/images/mario.jpg' },
     { name: 'Open Scenery', value: '/images/scenery.jpg' },
@@ -67,9 +63,6 @@ const Home = () => {
   ];
 
   const currentOptions = isDarkMode ? darkOptions : lightOptions;
-
-  // --- 2. STATE ---
-  // We track the previous mode to detect changes instantly
   const [prevMode, setPrevMode] = useState(isDarkMode);
 
   const [selectedBg, setSelectedBg] = useState(() => {
@@ -79,17 +72,13 @@ const Home = () => {
     return savedLight || lightOptions[0].value;
   });
 
-  // --- 3. THE FIX: ADJUST STATE DURING RENDER (No Effect Needed) ---
   if (isDarkMode !== prevMode) {
-    setPrevMode(isDarkMode); // Sync state
+    setPrevMode(isDarkMode);
     const savedDark = localStorage.getItem('bg_dark') || darkOptions[0].value;
     const savedLight = localStorage.getItem('bg_light') || lightOptions[0].value;
     setSelectedBg(isDarkMode ? savedDark : savedLight);
   }
 
-  // --- 4. EFFECTS ---
-  // This effect ONLY handles applying the CSS to the body.
-  // It does NOT update React state, so it's safe.
   useEffect(() => {
     document.body.style.background = '';
     document.body.style.backgroundImage = '';
@@ -100,48 +89,45 @@ const Home = () => {
   }, [selectedBg, isDarkMode]);
 
   useEffect(() => {
-    const apiUrl = import.meta.env.VITE_API_URL;
-    fetch(`${apiUrl}/api/projects`)
+    const controller = new AbortController();
+
+    fetch(`${apiUrl}/api/projects`, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) setProjects(data);
-        setLoading(false);
+        if (Array.isArray(data) && data.length > 0) {
+          setProjects(data);
+        }
       })
       .catch((err) => {
-        console.error(err);
-        setLoading(false);
+        if (err.name !== 'AbortError') {
+          console.error('Using cached fallback projects:', err);
+        }
       });
-  }, []);
+
+    return () => controller.abort();
+  }, [apiUrl]);
 
   const completedProjects = projects.filter((p) => !p.status || p.status === 'completed');
   const inProgressProjects = projects.filter((p) => p.status === 'in-progress');
 
-  // Build unique tag list from all completed projects for the filter
-  const allTags = ['All', ...new Set(completedProjects.flatMap((p) => p.tags || []))].sort((a, b) =>
-    a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b)
+  const featuredCompleted = completedProjects
+    .filter((p) => p.featured)
+    .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
+
+  const archivedCompleted = completedProjects.filter((p) => !p.featured);
+
+  // If no projects have been marked featured yet, show all completed projects so none are hidden
+  const hasFeatured = featuredCompleted.length > 0;
+  const baseCompletedList = hasFeatured ? featuredCompleted : completedProjects;
+
+  const allTags = ['All', ...new Set(baseCompletedList.flatMap((p) => p.tags || []))].sort(
+    (a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b))
   );
 
   const filteredCompleted =
     activeFilter === 'All'
-      ? completedProjects
-      : completedProjects.filter((p) => p.tags?.includes(activeFilter));
-
-  if (loading) {
-    return (
-      <div className="portfolio-intro">
-        <div className="skeleton-hero" aria-hidden="true">
-          <div className="skeleton-line" style={{ width: '140px', height: '2.5rem' }} />
-          <div className="skeleton-line" style={{ width: '320px', height: '1.2rem', marginTop: '12px' }} />
-        </div>
-        <h2 style={{ color: 'var(--text-primary)', margin: '2rem 0 1rem' }}>Completed Projects</h2>
-        <div className="grid" style={{ maxWidth: '100%', padding: '0 0 2rem' }}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
-        </div>
-      </div>
-    );
-  }
+      ? baseCompletedList
+      : baseCompletedList.filter((p) => p.tags?.includes(activeFilter));
 
   return (
     <>
@@ -151,11 +137,55 @@ const Home = () => {
           I am a{' '}
           <span className="typewriter" aria-label={TYPEWRITER_PHRASES.join(', ')}>
             {typewriterText}
-            <span className="typewriter-cursor" aria-hidden="true">|</span>
+            <span className="typewriter-cursor" aria-hidden="true">
+              |
+            </span>
           </span>
         </p>
+        <p
+          style={{
+            maxWidth: '640px',
+            marginTop: '0.75rem',
+            color: 'var(--text-secondary)',
+            lineHeight: 1.6,
+          }}
+        >
+          Building multi-tenant MERN applications, real-time dashboards, and internal support
+          tooling with clean architecture and production reliability.
+        </p>
 
-        <div className="theme-selector" style={{ marginTop: '25px', display: 'inline-block' }}>
+        {/* Above-the-fold Recruiter Quick Links */}
+        <div
+          className="hero-links"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '12px',
+            marginTop: '1.25rem',
+          }}
+        >
+          <a
+            href="https://github.com/zacharybaca"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-link"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://www.linkedin.com/in/zacharyjordanbaca/"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-link"
+          >
+            LinkedIn
+          </a>
+          <a href="/documents/software-engineer-resume.pdf" target="_blank" rel="noreferrer" className="btn-link">
+            Resume (PDF)
+          </a>
+        </div>
+
+        <div className="theme-selector" style={{ marginTop: '20px', display: 'inline-block' }}>
           <label
             htmlFor="bg-select"
             style={{ marginRight: '10px', fontSize: '0.9rem', color: 'var(--text-secondary)' }}
@@ -191,10 +221,35 @@ const Home = () => {
 
       <div className="portfolio-project-thumbs">
         <div className="projects-box">
-          {/* === SECTION 1: COMPLETED (CAROUSEL + FILTER) === */}
-          {completedProjects.length > 0 && (
+          {/* === SECTION 1: FEATURED COMPLETED PROJECTS === */}
+          {baseCompletedList.length > 0 && (
             <>
-              <h2 style={{ color: 'var(--text-primary)', margin: '1rem 0' }}>Completed Projects</h2>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '1rem',
+                  margin: '1rem 0',
+                }}
+              >
+                <h2 style={{ color: 'var(--text-primary)', margin: 0 }}>
+                  {hasFeatured ? 'Featured Projects' : 'Completed Projects'}
+                </h2>
+
+                {hasFeatured && archivedCompleted.length > 0 && (
+                  <button
+                    type="button"
+                    className="filter-btn"
+                    onClick={() => setShowArchive((prev) => !prev)}
+                  >
+                    {showArchive
+                      ? 'Hide Archive'
+                      : `View Project Archive (${archivedCompleted.length})`}
+                  </button>
+                )}
+              </div>
 
               {/* Tech-stack filter */}
               <div className="filter-bar" role="group" aria-label="Filter projects by technology">
@@ -234,13 +289,10 @@ const Home = () => {
                       >
                         <img
                           className="d-block w-100"
-                          src={
-                            project.imageUrls && project.imageUrls.length > 0
-                              ? project.imageUrls[0]
-                              : 'https://via.placeholder.com/800x400'
-                          }
+                          src={resolveImageUrl(project.imageUrls?.[0])}
                           alt={project.title}
                           loading="lazy"
+                          decoding="async"
                           style={{
                             objectFit: 'cover',
                             height: '100%',
@@ -252,17 +304,18 @@ const Home = () => {
                     </Link>
                     <Carousel.Caption
                       style={{
-                        background: 'rgba(0,0,0,0.7)',
-                        padding: '10px',
-                        borderRadius: '5px',
+                        background: 'rgba(0,0,0,0.75)',
+                        padding: '12px',
+                        borderRadius: '6px',
                       }}
                     >
                       <h3 style={{ color: '#fff', textShadow: '1px 1px 2px black' }}>
                         {project.title}
                       </h3>
-                      <p style={{ color: '#ddd' }}>
-                        {project.description ? project.description.substring(0, 80) + '...' : ''}
+                      <p style={{ color: '#ddd', marginBottom: '4px' }}>
+                        {project.description ? project.description.substring(0, 90) + '...' : ''}
                       </p>
+                      <small style={{ color: '#74c0fc' }}>Click to view case study &rarr;</small>
                     </Carousel.Caption>
                   </Carousel.Item>
                 ))}
@@ -276,11 +329,32 @@ const Home = () => {
             </>
           )}
 
+          {/* === OPTIONAL ARCHIVE SECTION (NON-FEATURED COMPLETED PROJECTS) === */}
+          {hasFeatured && showArchive && archivedCompleted.length > 0 && (
+            <>
+              <hr style={{ margin: '3rem 0', borderColor: 'var(--border-color)' }} />
+              <h2 style={{ color: 'var(--text-primary)', margin: '1rem 0' }}>Project Archive</h2>
+              <div className="grid">
+                {archivedCompleted.map((project) => (
+                  <ProjectCard key={project._id} data={project} />
+                ))}
+              </div>
+            </>
+          )}
+
           {/* === SECTION 2: IN PROGRESS (GRID) === */}
           {inProgressProjects.length > 0 && (
             <>
               <hr style={{ margin: '3rem 0', borderColor: 'var(--border-color)' }} />
-              <h2 style={{ color: 'var(--text-primary)', margin: '1rem 0', display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <h2
+                style={{
+                  color: 'var(--text-primary)',
+                  margin: '1rem 0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
                 <span className="pulse-dot" aria-hidden="true" />
                 Currently In Progress
               </h2>

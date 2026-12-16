@@ -1,23 +1,30 @@
+// src/pages/EditProject.jsx
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 
 const EditProject = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  // State for the Admin Key
-  const [adminKey, setAdminKey] = useState('');
+  // Pre-fill Admin Key if already logged into /admin in this session
+  const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem('adminKey') || '');
 
   // Form State
   const [formData, setFormData] = useState({
     title: '',
     description: '',
-    challenge: '', // Add this
-    solution: '', // Add this
+    challenge: '',
+    solution: '',
     tags: '',
     repoLink: '',
     demoLink: '',
     status: 'completed',
+    featured: false,
+    displayOrder: 99,
+    demoLoginNote: '',
+    architectureNotes: '',
+    edgeCases: '',
+    nextImprovements: '',
   });
 
   const [existingImages, setExistingImages] = useState([]);
@@ -36,10 +43,20 @@ const EditProject = () => {
           setFormData({
             title: found.title || '',
             description: found.description || '',
+            challenge: found.challenge || '',
+            solution: found.solution || '',
             tags: found.tags ? found.tags.join(', ') : '',
             repoLink: found.repoLink || '',
             demoLink: found.demoLink || '',
             status: found.status || 'completed',
+            featured: Boolean(found.featured),
+            displayOrder: found.displayOrder ?? 99,
+            demoLoginNote: found.demoLoginNote || '',
+            architectureNotes: found.architectureNotes || '',
+            edgeCases: found.edgeCases || '',
+            nextImprovements: Array.isArray(found.nextImprovements)
+              ? found.nextImprovements.join('\n')
+              : '',
           });
           setExistingImages(found.imageUrls || []);
         } else {
@@ -54,7 +71,11 @@ const EditProject = () => {
   }, [id]);
 
   const handleTextChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, type, value, checked } = e.target;
+    setFormData({
+      ...formData,
+      [name]: type === 'checkbox' ? checked : value,
+    });
   };
 
   const handleFileChange = (e) => {
@@ -68,12 +89,19 @@ const EditProject = () => {
     const data = new FormData();
     data.append('title', formData.title);
     data.append('description', formData.description);
+    data.append('challenge', formData.challenge);
+    data.append('solution', formData.solution);
     data.append('tags', formData.tags);
     data.append('repoLink', formData.repoLink);
     data.append('demoLink', formData.demoLink);
     data.append('status', formData.status);
+    data.append('featured', formData.featured);
+    data.append('displayOrder', formData.displayOrder);
+    data.append('demoLoginNote', formData.demoLoginNote);
+    data.append('architectureNotes', formData.architectureNotes);
+    data.append('edgeCases', formData.edgeCases);
+    data.append('nextImprovements', formData.nextImprovements);
 
-    // Append new files
     for (let i = 0; i < newFiles.length; i++) {
       data.append('images', newFiles[i]);
     }
@@ -105,6 +133,9 @@ const EditProject = () => {
 
   return (
     <div className="admin-container">
+      <div style={{ marginBottom: '1rem' }}>
+        <Link to="/admin">&larr; Back to Admin</Link>
+      </div>
       <h1>Edit Project</h1>
       <div className="form" style={{ marginTop: 0 }}>
         <form onSubmit={handleSubmit} encType="multipart/form-data">
@@ -126,6 +157,29 @@ const EditProject = () => {
             onChange={handleTextChange}
             required
           />
+
+          <div style={{ display: 'flex', gap: '20px', alignItems: 'center', margin: '10px 0' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+              <input
+                type="checkbox"
+                name="featured"
+                checked={formData.featured}
+                onChange={handleTextChange}
+              />
+              Featured Flagship Project
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+              Order:
+              <input
+                type="number"
+                name="displayOrder"
+                value={formData.displayOrder}
+                onChange={handleTextChange}
+                style={{ width: '70px' }}
+              />
+            </label>
+          </div>
 
           <label>Status:</label>
           <select
@@ -150,6 +204,15 @@ const EditProject = () => {
           <label>Tags:</label>
           <input type="text" name="tags" value={formData.tags} onChange={handleTextChange} />
 
+          <label>Architecture &amp; Key Decisions:</label>
+          <textarea
+            name="architectureNotes"
+            value={formData.architectureNotes}
+            onChange={handleTextChange}
+            rows="3"
+            placeholder="Why HTTP-only JWT cookies, multi-tenant query scoping, WebSocket room structure, etc."
+          />
+
           <label>Technical Challenge:</label>
           <textarea
             name="challenge"
@@ -166,6 +229,24 @@ const EditProject = () => {
             onChange={handleTextChange}
             rows="3"
             placeholder="How did you solve the technical hurdle?"
+          />
+
+          <label>Edge Cases &amp; Error Handling:</label>
+          <textarea
+            name="edgeCases"
+            value={formData.edgeCases}
+            onChange={handleTextChange}
+            rows="2"
+            placeholder="How invalid payloads, unauthorized access, empty states, or API failures are handled."
+          />
+
+          <label>What I&apos;d Improve Next (one item per line):</label>
+          <textarea
+            name="nextImprovements"
+            value={formData.nextImprovements}
+            onChange={handleTextChange}
+            rows="3"
+            placeholder={'Add Redis caching for tenant configs\nAdd rate limiting on auth routes'}
           />
 
           <label>Add MORE Images (Optional):</label>
@@ -190,6 +271,15 @@ const EditProject = () => {
             name="demoLink"
             value={formData.demoLink}
             onChange={handleTextChange}
+          />
+
+          <label>Demo Login Note (for recruiters):</label>
+          <input
+            type="text"
+            name="demoLoginNote"
+            value={formData.demoLoginNote}
+            onChange={handleTextChange}
+            placeholder="e.g., Click 'One-Click Demo Login' on the sign-in screen"
           />
 
           <button type="submit">Save Changes</button>
