@@ -314,7 +314,7 @@ app.delete('/api/blog/:id', async (req, res) => {
 app.get('/api/projects', async (req, res) => {
   try {
     const projects = await Project.find().sort({ featured: -1, displayOrder: 1, _id: -1 });
-    res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.set('Cache-Control', 'no-cache');
     res.json(projects);
   } catch (error) {
     res.status(500).json({ message: error.message });
