@@ -1,0 +1,57 @@
+.intro-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #faf8f4; /* Matches the warm cream paper logo backdrop */
+  opacity: 1;
+  transition: opacity 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: auto;
+}
+
+.intro-preloader--fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-preloader__video {
+  width: 100%;
+  height: 100%;
+  max-width: 1280px;
+  max-height: 720px;
+  object-fit: contain;
+  display: block;
+}
+
+.intro-preloader__skip {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  padding: 0.45rem 0.9rem;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #1f2d27;
+  background: rgba(250, 248, 244, 0.82);
+  border: 1px solid rgba(31, 45, 39, 0.2);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.intro-preloader__skip:hover,
+.intro-preloader__skip:focus-visible {
+  color: #0f1714;
+  border-color: #d98c2b;
+  background: rgba(255, 255, 255, 0.95);
+  transform: translateY(-1px);
+  outline: none;
+}
