@@ -46,12 +46,12 @@ const parseBoolean = (val) => {
   return false;
 };
 
-// Helper to parse list fields (accepts array or newline/comma-separated string)
+// Helper to parse list fields (accepts an array or newline-separated string)
 const parseStringArray = (val) => {
   if (!val) return [];
   if (Array.isArray(val)) return val.map((item) => String(item).trim()).filter(Boolean);
   return String(val)
-    .split(/\r?\n|,/)
+    .split(/\r?\n/)
     .map((item) => item.trim())
     .filter(Boolean);
 };
@@ -314,7 +314,7 @@ app.delete('/api/blog/:id', async (req, res) => {
 app.get('/api/projects', async (req, res) => {
   try {
     const projects = await Project.find().sort({ featured: -1, displayOrder: 1, _id: -1 });
-    res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.set('Cache-Control', 'no-cache');
     res.json(projects);
   } catch (error) {
     res.status(500).json({ message: error.message });

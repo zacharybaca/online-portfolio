@@ -96,6 +96,12 @@ const Home = () => {
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           setProjects(data);
+          setActiveFilter((currentFilter) => {
+            const completed = data.filter((p) => !p.status || p.status === 'completed');
+            const featured = completed.filter((p) => p.featured);
+            const visible = featured.length > 0 ? featured : completed;
+            return visible.some((p) => p.tags?.includes(currentFilter)) ? currentFilter : 'All';
+          });
         }
       })
       .catch((err) => {
@@ -315,7 +321,9 @@ const Home = () => {
                       <p style={{ color: '#ddd', marginBottom: '4px' }}>
                         {project.description ? project.description.substring(0, 90) + '...' : ''}
                       </p>
-                      <small style={{ color: '#74c0fc' }}>Click to view case study &rarr;</small>
+                      <Link to={`/project/${project._id}`} style={{ color: '#74c0fc' }}>
+                        <small>Click to view case study &rarr;</small>
+                      </Link>
                     </Carousel.Caption>
                   </Carousel.Item>
                 ))}

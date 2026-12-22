@@ -22,7 +22,7 @@ const ProjectDetail = () => {
       .then((data) => {
         if (Array.isArray(data)) {
           const matched = data.find((p) => p._id === id);
-          if (matched) setProject(matched);
+          setProject(matched || featuredFallback.find((p) => p._id === id) || null);
         }
         setLoading(false);
       })
