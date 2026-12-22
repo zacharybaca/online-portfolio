@@ -46,12 +46,12 @@ const parseBoolean = (val) => {
   return false;
 };
 
-// Helper to parse list fields (accepts array or newline/comma-separated string)
+// Helper to parse list fields (accepts an array or newline-separated string)
 const parseStringArray = (val) => {
   if (!val) return [];
   if (Array.isArray(val)) return val.map((item) => String(item).trim()).filter(Boolean);
   return String(val)
-    .split(/\r?\n|,/)
+    .split(/\r?\n/)
     .map((item) => item.trim())
     .filter(Boolean);
 };
