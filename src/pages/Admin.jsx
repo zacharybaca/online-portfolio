@@ -1,5 +1,23 @@
+// src/pages/Admin.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+
+const INITIAL_PROJECT_FORM = {
+  title: '',
+  description: '',
+  challenge: '',
+  solution: '',
+  tags: '',
+  repoLink: '',
+  demoLink: '',
+  status: 'completed',
+  featured: false,
+  displayOrder: 99,
+  demoLoginNote: '',
+  architectureNotes: '',
+  edgeCases: '',
+  nextImprovements: '',
+};
 
 const Admin = () => {
   // 1. STATE
@@ -11,16 +29,7 @@ const Admin = () => {
   const [message, setMessage] = useState('');
 
   // 2. FORM STATES
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    challenge: '',
-    solution: '',
-    tags: '',
-    repoLink: '',
-    demoLink: '',
-    status: 'completed',
-  });
+  const [formData, setFormData] = useState(INITIAL_PROJECT_FORM);
   const [files, setFiles] = useState([]);
   const fileInputRef = useRef(null);
 
@@ -99,7 +108,14 @@ const Admin = () => {
   };
 
   // 5. INPUT HANDLERS
-  const handleTextChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleTextChange = (e) => {
+    const { name, type, value, checked } = e.target;
+    setFormData({
+      ...formData,
+      [name]: type === 'checkbox' ? checked : value,
+    });
+  };
+
   const handleFileChange = (e) => setFiles(e.target.files);
 
   const handleBlogTextChange = (e) => {
@@ -132,19 +148,10 @@ const Admin = () => {
       });
       if (res.ok) {
         setMessage('Project added');
-        setFormData({
-          title: '',
-          description: '',
-          challenge: '',
-          solution: '',
-          tags: '',
-          repoLink: '',
-          demoLink: '',
-          status: 'completed',
-        });
+        setFormData(INITIAL_PROJECT_FORM);
         setFiles([]);
         if (fileInputRef.current) fileInputRef.current.value = '';
-        
+
         const refresh = await fetch(`${apiUrl}/api/projects`);
         setProjects(await refresh.json());
       }
@@ -180,6 +187,25 @@ const Admin = () => {
         setProjects((prev) => prev.map((p) => (p._id === id ? { ...p, status: newStatus } : p)));
     } catch (error) {
       alert('Status update failed');
+    }
+  };
+
+  const handleToggleFeatured = async (id, currentFeatured) => {
+    const nextFeatured = !currentFeatured;
+    try {
+      const apiUrl = import.meta.env.VITE_API_URL;
+      const res = await fetch(`${apiUrl}/api/projects/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': adminKey },
+        body: JSON.stringify({ featured: nextFeatured }),
+      });
+      if (res.ok) {
+        setProjects((prev) =>
+          prev.map((p) => (p._id === id ? { ...p, featured: nextFeatured } : p))
+        );
+      }
+    } catch (error) {
+      alert('Failed to update featured flag');
     }
   };
 
@@ -456,6 +482,31 @@ const Admin = () => {
                   required
                 />
 
+                <div
+                  style={{ display: 'flex', gap: '20px', alignItems: 'center', margin: '10px 0' }}
+                >
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                    <input
+                      type="checkbox"
+                      name="featured"
+                      checked={formData.featured}
+                      onChange={handleTextChange}
+                    />
+                    Featured Flagship Project
+                  </label>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                    Order:
+                    <input
+                      type="number"
+                      name="displayOrder"
+                      value={formData.displayOrder}
+                      onChange={handleTextChange}
+                      style={{ width: '70px' }}
+                    />
+                  </label>
+                </div>
+
                 <label>Status:</label>
                 <select name="status" value={formData.status} onChange={handleTextChange}>
                   <option value="completed">Completed</option>
@@ -474,12 +525,12 @@ const Admin = () => {
                 <input type="text" name="tags" value={formData.tags} onChange={handleTextChange} />
 
                 <label>Images:</label>
-                <input 
-                  type="file" 
-                  name="images" 
-                  multiple 
-                  onChange={handleFileChange} 
-                  ref={fileInputRef} 
+                <input
+                  type="file"
+                  name="images"
+                  multiple
+                  onChange={handleFileChange}
+                  ref={fileInputRef}
                 />
 
                 <label>Technical Challenge:</label>
@@ -487,6 +538,35 @@ const Admin = () => {
 
                 <label>Solution:</label>
                 <textarea name="solution" value={formData.solution} onChange={handleTextChange} />
+
+                <label>Architecture & Key Decisions:</label>
+                <textarea
+                  name="architectureNotes"
+                  value={formData.architectureNotes}
+                  onChange={handleTextChange}
+                  placeholder="Why HTTP-only JWT cookies, multi-tenant query scoping, WebSocket room structure, etc."
+                  rows="3"
+                />
+
+                <label>Edge Cases & Error Handling:</label>
+                <textarea
+                  name="edgeCases"
+                  value={formData.edgeCases}
+                  onChange={handleTextChange}
+                  placeholder="How invalid payloads, unauthorized access, empty states, or API failures are handled."
+                  rows="2"
+                />
+
+                <label>What I'd Improve Next (one item per line):</label>
+                <textarea
+                  name="nextImprovements"
+                  value={formData.nextImprovements}
+                  onChange={handleTextChange}
+                  placeholder={
+                    'Add Redis caching for tenant configs\nAdd rate limiting on auth routes'
+                  }
+                  rows="3"
+                />
 
                 <label>Repo Link:</label>
                 <input
@@ -502,6 +582,15 @@ const Admin = () => {
                   name="demoLink"
                   value={formData.demoLink}
                   onChange={handleTextChange}
+                />
+
+                <label>Demo Login Note (for recruiters):</label>
+                <input
+                  type="text"
+                  name="demoLoginNote"
+                  value={formData.demoLoginNote}
+                  onChange={handleTextChange}
+                  placeholder="e.g., Click 'One-Click Demo Login' on the sign-in screen"
                 />
 
                 <button type="submit">Deploy Project</button>
@@ -556,12 +645,15 @@ const Admin = () => {
                     color: '#000',
                   }}
                 >
-                  <strong>{p.title}</strong> ({p.status})
-                  <div style={{ marginTop: '10px' }}>
-                    <button
-                      onClick={() => handleProjectStatus(p._id, p.status)}
-                      style={{ marginRight: '5px' }}
-                    >
+                  <strong>{p.title}</strong> ({p.status}) {p.featured && '⭐ Featured'}
+                  <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                    <button onClick={() => handleToggleFeatured(p._id, p.featured)}>
+                      {p.featured ? 'Unfeature' : 'Feature'}
+                    </button>
+                    <Link to={`/edit/${p._id}`}>
+                      <button type="button">Edit</button>
+                    </Link>
+                    <button onClick={() => handleProjectStatus(p._id, p.status)}>
                       Toggle Status
                     </button>
                     <button onClick={() => handleDeleteProject(p._id)} style={{ color: 'red' }}>

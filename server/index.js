@@ -22,7 +22,13 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 
-app.use('/images', express.static(path.join(__dirname, '../public/images')));
+// Cache static project screenshots for 7 days
+app.use(
+  '/images',
+  express.static(path.join(__dirname, '../public/images'), {
+    maxAge: '7d',
+  })
+);
 
 // --- MULTER CONFIGURATION (For File Uploads) ---
 // Helper to clean project names for folders (e.g. "My App" -> "my-app")
@@ -31,6 +37,23 @@ const sanitizeName = (name) => {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '-');
+};
+
+// Helper to parse boolean values sent via FormData ("true"/"false") or JSON
+const parseBoolean = (val) => {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') return val.toLowerCase() === 'true';
+  return false;
+};
+
+// Helper to parse list fields (accepts an array or newline-separated string)
+const parseStringArray = (val) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((item) => String(item).trim()).filter(Boolean);
+  return String(val)
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 };
 
 const storage = multer.diskStorage({
@@ -74,8 +97,8 @@ connect(mongoUri)
 const projectSchema = new Schema({
   title: String,
   description: String,
-  challenge: String, // NEW: Technical hurdles
-  solution: String, // NEW: How you solved it
+  challenge: String, // Technical hurdles
+  solution: String, // How you solved it
   imageUrls: [String],
   tags: [String],
   repoLink: String,
@@ -84,6 +107,31 @@ const projectSchema = new Schema({
     type: String,
     enum: ['completed', 'in-progress'],
     default: 'completed',
+  },
+  // Curation & Case Study Fields
+  featured: {
+    type: Boolean,
+    default: false,
+  },
+  displayOrder: {
+    type: Number,
+    default: 99,
+  },
+  demoLoginNote: {
+    type: String,
+    default: '',
+  },
+  architectureNotes: {
+    type: String,
+    default: '',
+  },
+  edgeCases: {
+    type: String,
+    default: '',
+  },
+  nextImprovements: {
+    type: [String],
+    default: [],
   },
 });
 
@@ -147,6 +195,7 @@ app.get('/api/blog', async (req, res) => {
   try {
     // Sort by 'createdAt' descending (newest first)
     const posts = await BlogPost.find({ status: 'published' }).sort({ createdAt: -1 });
+    res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     res.json(posts);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -176,6 +225,7 @@ app.get('/api/blog/:slug', async (req, res) => {
     if (!post) {
       return res.status(404).json({ message: 'Post not found' });
     }
+    res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     res.json(post);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -199,10 +249,10 @@ app.post('/api/blog', async (req, res) => {
       title,
       content,
       summary,
-      tags: tags ? tags.split(',').map(t => t.trim()) : [], // Handle "React, JS" string
+      tags: tags ? tags.split(',').map((t) => t.trim()) : [], // Handle "React, JS" string
       coverImage,
       status: status || 'draft',
-      slug: finalSlug
+      slug: finalSlug,
     });
 
     await newPost.save();
@@ -232,7 +282,7 @@ app.put('/api/blog/:id', async (req, res) => {
     if (title) post.title = title;
     if (content) post.content = content;
     if (summary) post.summary = summary;
-    if (tags) post.tags = typeof tags === 'string' ? tags.split(',').map(t => t.trim()) : tags;
+    if (tags) post.tags = typeof tags === 'string' ? tags.split(',').map((t) => t.trim()) : tags;
     if (coverImage) post.coverImage = coverImage;
     if (status) post.status = status;
     if (slug) post.slug = slug;
@@ -260,10 +310,11 @@ app.delete('/api/blog/:id', async (req, res) => {
 
 // 5. CREATE ROUTES
 
-// GET: Fetch all projects
+// GET: Fetch all projects (Flagship first, ordered by displayOrder)
 app.get('/api/projects', async (req, res) => {
   try {
-    const projects = await Project.find();
+    const projects = await Project.find().sort({ featured: -1, displayOrder: 1, _id: -1 });
+    res.set('Cache-Control', 'no-cache');
     res.json(projects);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -277,7 +328,22 @@ app.post('/api/projects', upload.any(), async (req, res) => {
   }
 
   try {
-    const { title, description, challenge, solution, tags, repoLink, demoLink, status } = req.body;
+    const {
+      title,
+      description,
+      challenge,
+      solution,
+      tags,
+      repoLink,
+      demoLink,
+      status,
+      featured,
+      displayOrder,
+      demoLoginNote,
+      architectureNotes,
+      edgeCases,
+      nextImprovements,
+    } = req.body;
 
     const imageUrls = (req.files || []).map((file) => {
       const folderName = sanitizeName(title || 'untitled-project');
@@ -294,6 +360,12 @@ app.post('/api/projects', upload.any(), async (req, res) => {
       repoLink,
       demoLink,
       status: status || 'completed',
+      featured: parseBoolean(featured),
+      displayOrder: displayOrder !== undefined && displayOrder !== '' ? Number(displayOrder) : 99,
+      demoLoginNote: demoLoginNote || '',
+      architectureNotes: architectureNotes || '',
+      edgeCases: edgeCases || '',
+      nextImprovements: parseStringArray(nextImprovements),
     });
 
     await newProject.save();
@@ -310,18 +382,46 @@ app.put('/api/projects/:id', upload.any(), async (req, res) => {
   }
 
   try {
-    const { title, description, challenge, solution, tags, repoLink, demoLink, status } = req.body;
+    const {
+      title,
+      description,
+      challenge,
+      solution,
+      tags,
+      repoLink,
+      demoLink,
+      status,
+      featured,
+      displayOrder,
+      demoLoginNote,
+      architectureNotes,
+      edgeCases,
+      nextImprovements,
+    } = req.body;
+
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ message: 'Project not found' });
 
-    if (title) project.title = title;
-    if (description) project.description = description;
-    if (challenge) project.challenge = challenge;
-    if (solution) project.solution = solution;
-    if (tags) project.tags = tags.split(',').map((t) => t.trim());
-    if (repoLink) project.repoLink = repoLink;
-    if (demoLink) project.demoLink = demoLink;
-    if (status) project.status = status;
+    if (title !== undefined) project.title = title;
+    if (description !== undefined) project.description = description;
+    if (challenge !== undefined) project.challenge = challenge;
+    if (solution !== undefined) project.solution = solution;
+    if (tags !== undefined) {
+      project.tags = typeof tags === 'string' ? tags.split(',').map((t) => t.trim()) : tags;
+    }
+    if (repoLink !== undefined) project.repoLink = repoLink;
+    if (demoLink !== undefined) project.demoLink = demoLink;
+    if (status !== undefined) project.status = status;
+    if (featured !== undefined) project.featured = parseBoolean(featured);
+    if (displayOrder !== undefined && displayOrder !== '') {
+      project.displayOrder = Number(displayOrder);
+    }
+    if (demoLoginNote !== undefined) project.demoLoginNote = demoLoginNote;
+    if (architectureNotes !== undefined) project.architectureNotes = architectureNotes;
+    if (edgeCases !== undefined) project.edgeCases = edgeCases;
+    if (nextImprovements !== undefined) {
+      project.nextImprovements = parseStringArray(nextImprovements);
+    }
 
     if (req.files && req.files.length > 0) {
       const folderName = sanitizeName(project.title || 'untitled-project');
@@ -337,7 +437,6 @@ app.put('/api/projects/:id', upload.any(), async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 });
-
 
 // DELETE: Delete a project
 app.delete('/api/projects/:id', async (req, res) => {
@@ -372,6 +471,7 @@ app.delete('/api/projects/:id', async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 });
+
 // 6. START SERVER
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

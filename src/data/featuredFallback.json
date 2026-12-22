@@ -1,0 +1,23 @@
+[
+  {
+    "_id": "fallback-lighthouse",
+    "title": "The Lighthouse",
+    "description": "Multi-tenant ISP billing and subscriber account-monitoring platform with dynamic tenant branding, invoice lifecycle management, HTTP-only cookie JWT authentication, and real-time Socket.io notifications.",
+    "challenge": "Isolating tenant data and dynamic branding across multiple ISPs while preventing cross-tenant API access and maintaining real-time invoice status updates.",
+    "solution": "Enforced tenant-scoped middleware on Express routes, stored JWTs in HTTP-only cookies, and broadcast tenant-room events via Socket.io.",
+    "imageUrls": [],
+    "tags": ["MongoDB", "Express", "React", "Node.js", "Socket.io", "JWT"],
+    "repoLink": "https://github.com/zacharybaca/the-lighthouse",
+    "demoLink": "",
+    "status": "completed",
+    "featured": true,
+    "displayOrder": 1,
+    "demoLoginNote": "Use the One-Click Demo Login button on the sign-in screen to explore the billing portal.",
+    "architectureNotes": "Multi-tenant data isolation enforced at the Express middleware layer with HTTP-only JWT cookies and room-scoped Socket.io channels.",
+    "edgeCases": "Handles expired tokens gracefully, blocks cross-tenant ID enumeration with 403 responses, and displays empty-state billing views.",
+    "nextImprovements": [
+      "Add Redis caching for tenant branding configurations",
+      "Implement rate limiting on authentication and invoice export endpoints"
+    ]
+  }
+]
