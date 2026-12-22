@@ -96,6 +96,12 @@ const Home = () => {
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           setProjects(data);
+          setActiveFilter((currentFilter) => {
+            const completed = data.filter((p) => !p.status || p.status === 'completed');
+            const featured = completed.filter((p) => p.featured);
+            const visible = featured.length > 0 ? featured : completed;
+            return visible.some((p) => p.tags?.includes(currentFilter)) ? currentFilter : 'All';
+          });
         }
       })
       .catch((err) => {
