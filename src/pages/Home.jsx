@@ -321,7 +321,9 @@ const Home = () => {
                       <p style={{ color: '#ddd', marginBottom: '4px' }}>
                         {project.description ? project.description.substring(0, 90) + '...' : ''}
                       </p>
-                      <small style={{ color: '#74c0fc' }}>Click to view case study &rarr;</small>
+                      <Link to={`/project/${project._id}`} style={{ color: '#74c0fc' }}>
+                        <small>Click to view case study &rarr;</small>
+                      </Link>
                     </Carousel.Caption>
                   </Carousel.Item>
                 ))}
