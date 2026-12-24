@@ -1,4 +1,3 @@
-// server/index.js
 
 // 1. IMPORT & SETUP
 import process from 'process';
@@ -20,7 +19,16 @@ const app = express();
 
 // 2. MIDDLEWARE
 app.use(express.json());
-app.use(cors());
+
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim());
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+  })
+);
 
 // Cache static project screenshots for 7 days
 app.use(
@@ -30,10 +38,19 @@ app.use(
   })
 );
 
-// --- MULTER CONFIGURATION (For File Uploads) ---
+// Admin authentication middleware
+const requireAdmin = (req, res, next) => {
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret || req.headers['x-admin-secret'] !== secret) {
+    return res.status(403).json({ message: 'Unauthorized' });
+  }
+  next();
+};
+
+// --- HELPERS ---
 // Helper to clean project names for folders (e.g. "My App" -> "my-app")
 const sanitizeName = (name) => {
-  return name
+  return String(name || 'untitled-project')
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '-');
@@ -56,11 +73,24 @@ const parseStringArray = (val) => {
     .filter(Boolean);
 };
 
+// Helper to parse tags (accepts an array or comma-separated string)
+const parseTags = (val) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((t) => String(t).trim()).filter(Boolean);
+  return String(val)
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+};
+
+// --- MULTER CONFIGURATION (For File Uploads) ---
+const projectsImagesDir = path.resolve(__dirname, '../public/images/projects');
+
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     // Define path: Go up one level from 'server' folder, then into 'public/images/projects'
     const folderName = sanitizeName(req.body.title || 'untitled-project');
-    const uploadPath = path.join(__dirname, '../public/images/projects', folderName);
+    const uploadPath = path.join(projectsImagesDir, folderName);
 
     // Create the folder if it doesn't exist
     if (!fs.existsSync(uploadPath)) {
@@ -78,7 +108,22 @@ const storage = multer.diskStorage({
 });
 
 // Using .any() is safer to prevent "Unexpected field" errors
-const upload = multer({ storage: storage });
+const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB max per file
+    files: 10, // max 10 files per request
+  },
+  fileFilter: (req, file, cb) => {
+    if (allowedMimeTypes.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only JPG, PNG, WebP, and GIF images are allowed'));
+    }
+  },
+});
 // ----------------------------------------------
 
 // 3. CONNECT TO MONGODB
@@ -204,12 +249,7 @@ app.get('/api/blog', async (req, res) => {
 
 // GET (Admin): Fetch ALL posts (Drafts + Published)
 // Access this via your Admin Dashboard
-app.get('/api/blog/all', async (req, res) => {
-  // Security Check
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.get('/api/blog/all', requireAdmin, async (req, res) => {
   try {
     const posts = await BlogPost.find().sort({ createdAt: -1 });
     res.json(posts);
@@ -218,10 +258,13 @@ app.get('/api/blog/all', async (req, res) => {
   }
 });
 
-// GET (Public): Fetch a single post by its SLUG (e.g., /blog/my-first-post)
+// GET (Public): Fetch a single PUBLISHED post by its SLUG (e.g., /blog/my-first-post)
 app.get('/api/blog/:slug', async (req, res) => {
   try {
-    const post = await BlogPost.findOne({ slug: req.params.slug });
+    const post = await BlogPost.findOne({
+      slug: req.params.slug,
+      status: 'published',
+    });
     if (!post) {
       return res.status(404).json({ message: 'Post not found' });
     }
@@ -233,23 +276,18 @@ app.get('/api/blog/:slug', async (req, res) => {
 });
 
 // POST (Admin): Create a new Blog Post
-app.post('/api/blog', async (req, res) => {
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.post('/api/blog', requireAdmin, async (req, res) => {
   try {
     const { title, content, summary, tags, coverImage, status, customSlug } = req.body;
 
     // Auto-generate slug from title if not provided (e.g. "My Post" -> "my-post")
-    // We reuse your existing 'sanitizeName' helper!
     const finalSlug = customSlug || sanitizeName(title);
 
     const newPost = new BlogPost({
       title,
       content,
       summary,
-      tags: tags ? tags.split(',').map((t) => t.trim()) : [], // Handle "React, JS" string
+      tags: parseTags(tags),
       coverImage,
       status: status || 'draft',
       slug: finalSlug,
@@ -267,39 +305,34 @@ app.post('/api/blog', async (req, res) => {
 });
 
 // PUT (Admin): Update a Blog Post
-app.put('/api/blog/:id', async (req, res) => {
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.put('/api/blog/:id', requireAdmin, async (req, res) => {
   try {
     const { title, content, summary, tags, coverImage, status, slug } = req.body;
     const post = await BlogPost.findById(req.params.id);
 
     if (!post) return res.status(404).json({ message: 'Post not found' });
 
-    // Update fields if they are sent
-    if (title) post.title = title;
-    if (content) post.content = content;
-    if (summary) post.summary = summary;
-    if (tags) post.tags = typeof tags === 'string' ? tags.split(',').map((t) => t.trim()) : tags;
-    if (coverImage) post.coverImage = coverImage;
-    if (status) post.status = status;
-    if (slug) post.slug = slug;
+    // Update fields if they are sent (allows clearing optional fields with "")
+    if (title !== undefined) post.title = title;
+    if (content !== undefined) post.content = content;
+    if (summary !== undefined) post.summary = summary;
+    if (tags !== undefined) post.tags = parseTags(tags);
+    if (coverImage !== undefined) post.coverImage = coverImage;
+    if (status !== undefined) post.status = status;
+    if (slug !== undefined) post.slug = slug;
 
     await post.save();
     res.json(post);
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ message: 'A post with this URL slug already exists.' });
+    }
     res.status(500).json({ message: error.message });
   }
 });
 
 // DELETE (Admin): Delete a Blog Post
-app.delete('/api/blog/:id', async (req, res) => {
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.delete('/api/blog/:id', requireAdmin, async (req, res) => {
   try {
     await BlogPost.findByIdAndDelete(req.params.id);
     res.json({ message: 'Blog post deleted' });
@@ -308,7 +341,9 @@ app.delete('/api/blog/:id', async (req, res) => {
   }
 });
 
-// 5. CREATE ROUTES
+// ==========================================
+// PROJECT ROUTES
+// ==========================================
 
 // GET: Fetch all projects (Flagship first, ordered by displayOrder)
 app.get('/api/projects', async (req, res) => {
@@ -322,11 +357,7 @@ app.get('/api/projects', async (req, res) => {
 });
 
 // POST: Add a new project (Handles Text + Files)
-app.post('/api/projects', upload.any(), async (req, res) => {
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.post('/api/projects', requireAdmin, upload.any(), async (req, res) => {
   try {
     const {
       title,
@@ -346,7 +377,7 @@ app.post('/api/projects', upload.any(), async (req, res) => {
     } = req.body;
 
     const imageUrls = (req.files || []).map((file) => {
-      const folderName = sanitizeName(title || 'untitled-project');
+      const folderName = path.basename(file.destination);
       return `/images/projects/${folderName}/${file.filename}`;
     });
 
@@ -355,7 +386,7 @@ app.post('/api/projects', upload.any(), async (req, res) => {
       description,
       challenge,
       solution,
-      tags: tags ? tags.split(',').map((t) => t.trim()) : [],
+      tags: parseTags(tags),
       imageUrls,
       repoLink,
       demoLink,
@@ -376,11 +407,7 @@ app.post('/api/projects', upload.any(), async (req, res) => {
 });
 
 // PUT: Update an existing project
-app.put('/api/projects/:id', upload.any(), async (req, res) => {
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.put('/api/projects/:id', requireAdmin, upload.any(), async (req, res) => {
   try {
     const {
       title,
@@ -406,9 +433,7 @@ app.put('/api/projects/:id', upload.any(), async (req, res) => {
     if (description !== undefined) project.description = description;
     if (challenge !== undefined) project.challenge = challenge;
     if (solution !== undefined) project.solution = solution;
-    if (tags !== undefined) {
-      project.tags = typeof tags === 'string' ? tags.split(',').map((t) => t.trim()) : tags;
-    }
+    if (tags !== undefined) project.tags = parseTags(tags);
     if (repoLink !== undefined) project.repoLink = repoLink;
     if (demoLink !== undefined) project.demoLink = demoLink;
     if (status !== undefined) project.status = status;
@@ -424,10 +449,10 @@ app.put('/api/projects/:id', upload.any(), async (req, res) => {
     }
 
     if (req.files && req.files.length > 0) {
-      const folderName = sanitizeName(project.title || 'untitled-project');
-      const newImageUrls = req.files.map(
-        (file) => `/images/projects/${folderName}/${file.filename}`
-      );
+      const newImageUrls = req.files.map((file) => {
+        const folderName = path.basename(file.destination);
+        return `/images/projects/${folderName}/${file.filename}`;
+      });
       project.imageUrls.push(...newImageUrls);
     }
 
@@ -439,30 +464,23 @@ app.put('/api/projects/:id', upload.any(), async (req, res) => {
 });
 
 // DELETE: Delete a project
-app.delete('/api/projects/:id', async (req, res) => {
-  // 1. Security Check
-  if (req.headers['x-admin-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).json({ message: 'Unauthorized' });
-  }
-
+app.delete('/api/projects/:id', requireAdmin, async (req, res) => {
   try {
-    // 2. Find the project first (so we know which folder to delete)
+    // 1. Find the project first (so we know which folder to delete)
     const project = await Project.findById(req.params.id);
     if (!project) {
       return res.status(404).json({ message: 'Project not found' });
     }
 
-    // 3. OPTIONAL: Delete the images folder from the server
-    // (We recreate the folder name based on the title)
-    const folderName = sanitizeName(project.title);
-    const folderPath = path.join(__dirname, '../public/images/projects', folderName);
+    // 2. Delete the images folder safely (guarding against path traversal)
+    const folderName = sanitizeName(project.title || 'untitled-project');
+    const folderPath = path.resolve(projectsImagesDir, folderName);
 
-    // Check if folder exists, then delete it
-    if (fs.existsSync(folderPath)) {
+    if (folderPath.startsWith(projectsImagesDir + path.sep) && fs.existsSync(folderPath)) {
       fs.rmSync(folderPath, { recursive: true, force: true });
     }
 
-    // 4. Delete from Database
+    // 3. Delete from Database
     await Project.findByIdAndDelete(req.params.id);
 
     res.json({ message: 'Project deleted successfully' });

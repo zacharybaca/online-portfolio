@@ -1,4 +1,4 @@
-// server/seed.js
+
 import process from 'process';
 import 'dotenv/config'; // Loads your .env variables
 import mongoose from 'mongoose';
@@ -10,16 +10,48 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Define Schema (Must match index.js)
+// Define Schema (Matches server/index.js)
 const { connect, Schema, model } = mongoose;
 
 const projectSchema = new Schema({
   title: String,
   description: String,
+  challenge: String, // Technical hurdles
+  solution: String, // How you solved it
   imageUrls: [String],
   tags: [String],
   repoLink: String,
   demoLink: String,
+  status: {
+    type: String,
+    enum: ['completed', 'in-progress'],
+    default: 'completed',
+  },
+  // Curation & Case Study Fields
+  featured: {
+    type: Boolean,
+    default: false,
+  },
+  displayOrder: {
+    type: Number,
+    default: 99,
+  },
+  demoLoginNote: {
+    type: String,
+    default: '',
+  },
+  architectureNotes: {
+    type: String,
+    default: '',
+  },
+  edgeCases: {
+    type: String,
+    default: '',
+  },
+  nextImprovements: {
+    type: [String],
+    default: [],
+  },
 });
 
 const Project = model('Project', projectSchema);
@@ -131,6 +163,10 @@ The portfolio is not just a showcase. It is a working system.`,
 // 2. The Conversion Logic
 const seedDB = async () => {
   try {
+    if (!process.env.MONGO_URI) {
+      throw new Error('MONGO_URI is not defined in .env file');
+    }
+
     // Connect to DB
     await connect(process.env.MONGO_URI);
     console.log('✅ Connected to MongoDB');
@@ -143,14 +179,32 @@ const seedDB = async () => {
     // Access the "projects" array from your JSON
     const oldProjects = data.projects;
 
-    // Map OLD keys to NEW keys
-    const formattedProjects = oldProjects.map((p) => ({
-      title: p.project_name,
-      description: p.description,
-      tags: p.technologies,
-      imageUrls: p.image_urls,
-      repoLink: p.github_link,
-      demoLink: p.live_link,
+    // Map OLD keys to NEW keys with safe defaults matching index.js
+    const formattedProjects = oldProjects.map((p, index) => ({
+      title: p.project_name || p.title || '',
+      description: p.description || '',
+      challenge: p.challenge || '',
+      solution: p.solution || '',
+      tags: Array.isArray(p.technologies) ? p.technologies : p.tags || [],
+      imageUrls: Array.isArray(p.image_urls) ? p.image_urls : p.imageUrls || [],
+      repoLink: p.github_link || p.repoLink || '',
+      demoLink: p.live_link || p.demoLink || '',
+      status: p.status === 'in-progress' ? 'in-progress' : 'completed',
+      featured: Boolean(p.featured),
+      displayOrder:
+        typeof p.display_order === 'number'
+          ? p.display_order
+          : typeof p.displayOrder === 'number'
+            ? p.displayOrder
+            : index + 1,
+      demoLoginNote: p.demo_login_note || p.demoLoginNote || '',
+      architectureNotes: p.architecture_notes || p.architectureNotes || '',
+      edgeCases: p.edge_cases || p.edgeCases || '',
+      nextImprovements: Array.isArray(p.next_improvements)
+        ? p.next_improvements
+        : Array.isArray(p.nextImprovements)
+          ? p.nextImprovements
+          : [],
     }));
 
     // Clear existing data
